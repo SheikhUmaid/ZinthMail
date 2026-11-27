@@ -102,7 +102,8 @@ export default async (req) => {
       subject,
       html,
       text,
-      editorHtml: typeof body.editorHtml === "string" ? body.editorHtml.slice(0, 500000) : "",
+      mode: body.mode === "html" ? "html" : "rich",
+      editorHtml: typeof body.editorHtml === "string" ? body.editorHtml.slice(0, 1024 * 1024) : "",
       attachments: attachments.map((a) => ({
         filename: a.filename,
         size: Math.floor((a.content.length * 3) / 4),

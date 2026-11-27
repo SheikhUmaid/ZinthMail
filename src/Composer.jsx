@@ -3,6 +3,7 @@ import { api, store, uid, formatBytes, EMAIL_RE } from "./api.js";
 import { buildHtml, buildText } from "./emailTemplate.js";
 import RecipientInput from "./RecipientInput.jsx";
 import Editor from "./Editor.jsx";
+import HtmlEditor, { htmlToText, stripScripts, looksLikeHtmlDocument } from "./HtmlEditor.jsx";
 
 const MAX_TOTAL = 4 * 1024 * 1024; // 4 MB total (Netlify function body limit)
 
@@ -56,6 +57,9 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
   const [recent, setRecent] = useState(null);
   const [preview, setPreview] = useState(null);
   const [bodyTick, setBodyTick] = useState(0);
+  const [mode, setMode] = useState(draft.mode === "html" ? "html" : "rich"); // rich | html
+  const [rawHtml, setRawHtml] = useState(draft.rawHtml || "");
+  const isHtml = mode === "html";
 
   const editorRef = useRef(null);
   const fileInput = useRef(null);
@@ -80,8 +84,11 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
   // "Send again" / "Forward" from the Sent tab
   useEffect(() => {
     if (!prefill) return;
-    const hasContent = (editorRef.current?.innerText || "").trim() || subject.trim() || to.length;
+    const hasContent = (editorRef.current?.innerText || "").trim() || rawHtml.trim() || subject.trim() || to.length;
     if (hasContent && !confirm("Replace the email you're currently writing?")) return;
+    const htmlMode = prefill.mode === "html";
+    setMode(htmlMode ? "html" : "rich");
+    setRawHtml(htmlMode ? prefill.html || "" : "");
     setTo(prefill.to || []);
     setCc(prefill.cc || []);
     setBcc(prefill.bcc || []);
@@ -89,7 +96,7 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
     setShowExtra(Boolean(prefill.cc?.length || prefill.bcc?.length || prefill.replyTo));
     setSubject(prefill.subject || "");
     setFiles([]);
-    if (editorRef.current) editorRef.current.innerHTML = prefill.html || "";
+    if (editorRef.current) editorRef.current.innerHTML = htmlMode ? "" : prefill.html || "";
     setBodyTick((n) => n + 1);
     idemKey.current = uid();
     if (prefill.note) setToast({ type: "info", msg: prefill.note });
@@ -103,10 +110,29 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
   // Autosave draft (text fields only; attachments are not persisted)
   useEffect(() => {
     const t = setTimeout(() => {
-      store.set(DRAFT_KEY, { to, cc, bcc, replyTo, subject, html: editorRef.current?.innerHTML || "" });
+      store.set(DRAFT_KEY, { to, cc, bcc, replyTo, subject, html: editorRef.current?.innerHTML || "", mode, rawHtml });
     }, 400);
     return () => clearTimeout(t);
-  }, [to, cc, bcc, replyTo, subject, bodyTick]);
+  }, [to, cc, bcc, replyTo, subject, bodyTick, mode, rawHtml]);
+
+  // Pasting a full HTML email template into the rich editor → switch to HTML mode
+  function onRichPaste(e) {
+    const text = e.clipboardData.getData("text/plain");
+    if (!text || !looksLikeHtmlDocument(text)) return;
+    e.preventDefault();
+    setRawHtml(text);
+    setMode("html");
+    setToast({ type: "info", msg: "That looked like HTML code — switched to HTML mode" });
+  }
+
+  function switchMode(next) {
+    if (next === mode) return;
+    if (next === "html" && !rawHtml.trim() && (editorRef.current?.innerText || "").trim()) {
+      // carry over what was written, as a starting point
+      setRawHtml(composeRichBody().html);
+    }
+    setMode(next);
+  }
 
   useEffect(() => store.set(SIG_KEY, signature), [signature]);
   useEffect(() => store.set(BRAND_KEY, branded), [branded]);
@@ -151,15 +177,22 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
     if (added.length) setFiles((prev) => [...prev, ...added]);
   }
 
-  function composeBody() {
+  function composeRichBody() {
     const el = editorRef.current;
     const plain = el?.innerText || "";
     const bodyHtml = el?.innerHTML || "";
     return {
       html: buildHtml({ bodyHtml, signature, branded, fromName: me.fromName, fromEmail: me.fromEmail }),
       text: buildText({ plain, signature }),
-      plain,
+      editorHtml: bodyHtml,
     };
+  }
+
+  // HTML mode: sent exactly as written (no template / signature), scripts removed
+  function composeBody() {
+    if (!isHtml) return composeRichBody();
+    const html = stripScripts(rawHtml);
+    return { html, text: htmlToText(html), editorHtml: html };
   }
 
   function validate() {
@@ -168,7 +201,10 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
     const bad = all.filter((e) => !EMAIL_RE.test(e));
     if (bad.length) return `Invalid email: ${bad.join(", ")}`;
     if (!subject.trim()) return "Subject is required";
-    if (!(editorRef.current?.innerText || "").trim()) return "Message body is empty";
+    if (isHtml) {
+      if (!rawHtml.trim()) return "HTML code is empty";
+      if (rawHtml.length > 1024 * 1024) return "HTML is larger than 1 MB";
+    } else if (!(editorRef.current?.innerText || "").trim()) return "Message body is empty";
     return null;
   }
 
@@ -181,9 +217,9 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
     if (problem) return setToast({ type: "error", msg: problem });
 
     setSending(true);
-    const { html, text } = composeBody();
+    const { html, text, editorHtml } = composeBody();
     try {
-      const res = await api.send(
+      await api.send(
         {
           to,
           cc,
@@ -192,7 +228,8 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
           subject: subject.trim(),
           html,
           text,
-          editorHtml: editorRef.current?.innerHTML || "",
+          mode,
+          editorHtml,
           attachments: files.map((f) => ({ filename: f.name, content: f.content, contentType: f.type || undefined })),
         },
         idemKey.current
@@ -219,6 +256,7 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
     setReplyTo("");
     setSubject("");
     setFiles([]);
+    setRawHtml("");
     if (editorRef.current) editorRef.current.innerHTML = "";
     store.remove(DRAFT_KEY);
     idemKey.current = uid();
@@ -285,7 +323,22 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
             </div>
           </div>
 
-          <Editor ref={editorRef} onInput={() => setBodyTick((n) => n + 1)} />
+          <div className="mode-row">
+            <div className="seg mono" role="tablist" aria-label="Message format">
+              <button type="button" className={!isHtml ? "on" : ""} onClick={() => switchMode("rich")}>
+                RICH TEXT
+              </button>
+              <button type="button" className={isHtml ? "on" : ""} onClick={() => switchMode("html")}>
+                &lt;/&gt; HTML CODE
+              </button>
+            </div>
+            {isHtml && <span className="muted small">Sent exactly as written — no template or signature added.</span>}
+          </div>
+
+          <Editor ref={editorRef} hidden={isHtml} onInput={() => setBodyTick((n) => n + 1)} onPaste={onRichPaste} />
+          {isHtml && (
+            <HtmlEditor value={rawHtml} onChange={setRawHtml} onError={(msg) => setToast({ type: "error", msg })} />
+          )}
 
           <div className="attach">
             <div className="attach-head">
@@ -334,13 +387,17 @@ export default function Composer({ me, onExpired, hidden, prefill, onOpenEmail, 
           </div>
 
           <div className="compose-foot">
-            <label className="toggle">
-              <input type="checkbox" checked={branded} onChange={(e) => setBranded(e.target.checked)} />
-              <span className="track">
-                <span className="thumb" />
-              </span>
-              <span className="small">Branded template</span>
-            </label>
+            {isHtml ? (
+              <span className="muted small mono">HTML · {(new Blob([rawHtml]).size / 1024).toFixed(1)} KB</span>
+            ) : (
+              <label className="toggle">
+                <input type="checkbox" checked={branded} onChange={(e) => setBranded(e.target.checked)} />
+                <span className="track">
+                  <span className="thumb" />
+                </span>
+                <span className="small">Branded template</span>
+              </label>
+            )}
             <div className="foot-actions">
               <button
                 type="button"

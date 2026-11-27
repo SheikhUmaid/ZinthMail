@@ -27,7 +27,11 @@ const shortDate = (t) => {
 };
 
 const bodyForEditing = (rec) =>
-  rec.editorHtml || escapeHtml(rec.text || "").replace(/\n/g, "<br>");
+  rec.mode === "html" ? rec.html || rec.editorHtml || "" : rec.editorHtml || escapeHtml(rec.text || "").replace(/\n/g, "<br>");
+
+// Put a block right after <body …> in a full HTML document (or at the start otherwise)
+const insertAtBodyStart = (html, block) =>
+  /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + block) : block + html;
 
 export default function Sent({ me, openKey, onPrefill, onExpired }) {
   const isAdmin = me.role === "admin";
@@ -108,6 +112,7 @@ export default function Sent({ me, openKey, onPrefill, onExpired }) {
       bcc: detail.bcc,
       replyTo: detail.replyTo?.[0] || "",
       subject: detail.subject,
+      mode: detail.mode,
       html: bodyForEditing(detail),
       note: detail.attachments?.length ? "Loaded into composer — re-attach the files before sending" : "Loaded into composer",
     });
@@ -118,10 +123,13 @@ export default function Sent({ me, openKey, onPrefill, onExpired }) {
       `<p><br></p><p>---------- Forwarded message ----------<br>` +
       `From: ${escapeHtml(detail.from)}<br>Date: ${escapeHtml(fmtDate(detail.at))}<br>` +
       `Subject: ${escapeHtml(detail.subject)}<br>To: ${escapeHtml(detail.to.join(", "))}</p>`;
+    const isHtml = detail.mode === "html";
+    const htmlHeader = `<div style="font-family:Arial,sans-serif;font-size:13px;color:#555;padding:12px 16px;border-bottom:1px solid #ddd;">${header}</div>`;
     onPrefill({
       to: [],
       subject: /^fwd:/i.test(detail.subject) ? detail.subject : `Fwd: ${detail.subject}`,
-      html: header + bodyForEditing(detail),
+      mode: detail.mode,
+      html: isHtml ? insertAtBodyStart(bodyForEditing(detail), htmlHeader) : header + bodyForEditing(detail),
       note: detail.attachments?.length ? "Forward ready — re-attach the files before sending" : "Forward ready — add recipients",
     });
   }

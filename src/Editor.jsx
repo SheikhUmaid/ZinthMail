@@ -15,7 +15,7 @@ const TOOLS = [
 ];
 
 // Lightweight rich-text editor (contentEditable). The parent reads innerHTML via ref.
-const Editor = forwardRef(function Editor({ onInput }, ref) {
+const Editor = forwardRef(function Editor({ onInput, onPaste, hidden }, ref) {
   function run(t) {
     ref.current?.focus();
     if (t.cmd === "createLink") {
@@ -32,7 +32,7 @@ const Editor = forwardRef(function Editor({ onInput }, ref) {
   }
 
   return (
-    <div className="editor">
+    <div className="editor" style={hidden ? { display: "none" } : undefined}>
       <div className="toolbar" role="toolbar">
         {TOOLS.map((t, i) =>
           t.sep ? (
@@ -59,6 +59,7 @@ const Editor = forwardRef(function Editor({ onInput }, ref) {
         suppressContentEditableWarning
         data-placeholder="Write your message…"
         onInput={onInput}
+        onPaste={onPaste}
         spellCheck
       />
     </div>

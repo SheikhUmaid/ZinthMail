@@ -372,10 +372,32 @@ input:focus, textarea:focus { border-color: var(--orange); box-shadow: 0 0 0 3px
 .detail-actions { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
 .body-frame { width: 100%; height: 560px; border: 0; border-radius: 12px; background: #fff; }
 
+/* ---------- html mode ---------- */
+.mode-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.mode-row + .editor { margin-top: 10px; }
+.html-editor { margin-top: 10px; border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; background: rgba(0, 0, 0, 0.3); }
+.html-editor:focus-within { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(255, 95, 0, 0.15); }
+.html-toolbar { align-items: center; }
+.tbtn.wide { padding: 0 10px; font-size: 13px; }
+.tspacer { flex: 1; }
+.html-panes { display: grid; grid-template-columns: 1fr 1fr; height: 460px; }
+.html-panes.code, .html-panes.preview { grid-template-columns: 1fr; }
+.html-code {
+  height: 100%; resize: none; border: 0; border-radius: 0; background: transparent; box-shadow: none !important;
+  font-size: 12.5px; line-height: 1.55; padding: 14px; tab-size: 2; white-space: pre; overflow: auto; color: #ffd9c2;
+}
+.html-panes.split .html-code { border-right: 1px solid var(--line-2); }
+.html-preview { background: #fff; min-width: 0; }
+.html-preview iframe { width: 100%; height: 100%; border: 0; display: block; }
+.html-empty { height: 100%; display: grid; place-items: center; color: #aaa; letter-spacing: 0.2em; }
+.html-warn { padding: 10px 14px; border-top: 1px solid var(--line-2); color: #ffc15e; background: rgba(255, 193, 94, 0.06); line-height: 1.6; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 960px) {
   .grid, .admin-grid, .sent-grid { grid-template-columns: minmax(0, 1fr); }
   .sent-list { position: static; max-height: none; }
+  .html-panes.split { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; height: 640px; }
+  .html-panes.split .html-code { border-right: 0; border-bottom: 1px solid var(--line-2); }
   .sent-grid.has-detail .sent-list { display: none; }
   .sent-grid:not(.has-detail) .sent-detail { display: none; }
   .back { display: inline-block; }

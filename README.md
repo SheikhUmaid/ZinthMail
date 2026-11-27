@@ -15,7 +15,8 @@ Private outbound mail console for Zinth Labs. Team members log in and send email
 - **Storage:** users are kept in **Netlify Blobs** (built into every Netlify site — no database to set up).
   Passwords are hashed with scrypt. Sessions are signed HttpOnly cookies (7 days); disabling a user or
   resetting their password logs them out immediately.
-- **Features:** multiple recipients, CC/BCC/Reply-To, rich-text editor, drag-and-drop attachments
+- **Features:** multiple recipients, CC/BCC/Reply-To, rich-text editor **or raw HTML mode** (paste/upload
+  your own HTML email with live preview, sent exactly as written), drag-and-drop attachments
   (up to 4 MB total), branded HTML template, live preview, saved signature, auto-saved draft,
   sent log (stored in the browser), `Ctrl + Enter` to send.
 

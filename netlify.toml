@@ -2,6 +2,12 @@
   command = "npm run build"
   publish = "dist"
 
+# These values are public by design (sender name/address appear in every email and in
+# the UI), so Netlify's secret scanner must not fail the build on them. Real secrets
+# (RESEND_API_KEY, LOGIN_PASSWORD, SESSION_SECRET) are still scanned.
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "FROM_NAME,FROM_EMAIL,LOGIN_EMAIL,ALLOWED_DOMAINS"
+
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
